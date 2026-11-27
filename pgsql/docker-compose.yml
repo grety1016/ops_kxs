@@ -1,0 +1,445 @@
+# =============================================================================
+# 美团外块骑手运营报表 - PostgreSQL 生产库
+# -----------------------------------------------------------------------------
+# 启动：docker compose up -d
+# 状态：docker compose ps
+# 日志：docker compose logs -f pgsql
+# 停止：docker compose down            （保留数据卷）
+# 清空：docker compose down -v         （连数据卷一起删，慎用）
+# 连接：postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:${POSTGRES_PORT}/meituan
+#
+# 设计原则：所有参数都用 command 行的 -c key=value 传入，不额外维护
+# postgresql.conf 文件。好处是"配置即代码"，改这里重启即生效，不会出现
+# 配置文件与 compose 两处配置互相覆盖的混乱。
+#
+# 敏感信息：密码、用户名、库名、端口、时区全部从 .env 读取，
+# 本文件可以安全提交到 GitHub。首次使用请先执行：
+#   cp .env.example .env   然后编辑 .env 填入真实密码
+# .env 已被 .gitignore 忽略，不会进入版本库
+# =============================================================================
+
+# Compose 项目名。决定了容器名前缀、网络名、卷名前缀（这里是 meituan-pgsql_）
+name: meituan-pgsql
+
+services:
+  # 服务名。容器内通过服务名 pgsql 可以直接访问（同一 compose 网络内的 DNS 名）
+  pgsql:
+    # PostgreSQL 18.7 官方 alpine 版。
+    # - 锁定小版本 18.7 而不是 18-alpine：可复现，避免哪天被推到 18.8 引入非预期变更
+    # - alpine 版体积小（~100MB），且 OrbStack 在 arm64 上原生支持
+    # - 注意：PG 大版本之间不能直接复用数据目录，换版本必须 pg_dump/pg_restore
+    image: postgres:18.7-alpine
+
+    # 固定容器名，方便 docker exec / inspect 直接引用，不用查随机后缀
+    container_name: meituan-pgsql
+
+    # 除非手动 stop，否则任何退出（崩溃、OOM、宿主机重启）都自动拉起。
+    # 生产必备，否则 OrbStack 重启后数据库就"消失"了
+    restart: unless-stopped
+
+    # -------------------------------------------------------------------------
+    # 环境变量
+    # -------------------------------------------------------------------------
+    environment:
+      # 首次初始化时创建的默认数据库名（数据目录非空时这几个变量会被忽略）
+      POSTGRES_DB: ${POSTGRES_DB:-meituan}
+      # 默认超级用户名。用 root 是为了省事，生产上更推荐建一个专用业务账号
+      POSTGRES_USER: ${POSTGRES_USER:-root}
+      # 密码。从 .env 读取，绝不写死在文件里。
+      # 冒号后不写默认值是刻意的：密码缺失时启动直接报错，
+      # 而不是静默用一个弱默认值跑起来。
+      # 注意 .env 的引号规则和 YAML 不同：! @ $ 直接写不要加引号，
+      # 含空格或 # 时才用单引号包住（详见 .env.example 的说明）
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required, please create .env from .env.example}
+      # 容器时区。影响日志时间戳，以及 SQL 里 now() 的显示时区
+      TZ: ${TZ:-Asia/Shanghai}
+      # 数据目录的绝对路径。PG18 官方规范是 /var/lib/postgresql/18/docker
+      # （18 之前的版本是 /var/lib/postgresql/data）。显式指定可避免嵌套挂载问题
+      PGDATA: /var/lib/postgresql/18/docker
+      # 建库参数。--data-checksums 开启数据页校验和：
+      # 能发现磁盘静默损坏（bit rot），代价是约 1~2% 的性能损耗。
+      # 注意：这个只能在 initdb 时开启，库建好之后无法补充开启
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+
+    # -------------------------------------------------------------------------
+    # 端口映射
+    # -------------------------------------------------------------------------
+    ports:
+      # 宿主机 ${POSTGRES_PORT} -> 容器 5432。左边加引号是 YAML 要求（避免被解析成时间 54:32）
+      # 如果本机 5432 已被占用（如 Postgres.app），在 .env 里改成 5433 即可
+      - "${POSTGRES_PORT:-5432}:5432"
+
+    # -------------------------------------------------------------------------
+    # 数据持久化
+    # -------------------------------------------------------------------------
+    volumes:
+      # 命名卷 data 挂到 /var/lib/postgresql（PG18 的 VOLUME 根目录）。
+      # 用命名卷而不是 bind mount 到 /Users/xxx 的原因：
+      # 命名卷位于 OrbStack 虚拟机内部的 btrfs 磁盘上，fsync 和随机读写都是本地性能；
+      # 而 bind mount 到 macOS 目录会经过 virtiofs 这层 FUSE 通道，
+      # PG 的 fsync 会被严重放大，不仅慢几倍，还容易报 could not fsync 错误。
+      # 数据实际位置：~/OrbStack/docker/volumes/meituan-pgsql_data（仅浏览视图）
+      - data:/var/lib/postgresql
+
+    # -------------------------------------------------------------------------
+    # 共享内存 /dev/shm 大小
+    # -------------------------------------------------------------------------
+    # 这是 PG 容器最常被忽略的坑：Docker 默认 /dev/shm 只有 64MB，
+    # 一旦跑并行查询或大排序，PG 会报
+    # "could not resize shared memory segment" 直接失败。
+    # 生产环境按 shared_buffers 的一半以上给，这里给 2GB
+    shm_size: 2gb
+
+    # 停止容器时的宽限时间。docker stop 先发 SIGINT（PG 会做 fast shutdown：
+    # 拒绝新连接、等已有事务结束、刷盘、写 checkpoint），超时才 SIGKILL。
+    # 默认只有 10s，大库 checkpoint 没写完就被强杀，下次启动要做崩溃恢复。
+    # 给 120s 保证优雅关闭完成
+    stop_grace_period: 120s
+
+    # -------------------------------------------------------------------------
+    # 安全加固
+    # -------------------------------------------------------------------------
+    security_opt:
+      # 禁止容器内进程通过 setuid 等方式提权（防容器逃逸的常见手段）
+      - no-new-privileges:true
+
+    cap_drop:
+      # 丢掉所有 Linux capability，然后只按需加回来。
+      # 这样即使 PG 或镜像有漏洞，攻击者也拿不到 NET_ADMIN、SYS_ADMIN 这类高危权限
+      - ALL
+
+    cap_add:
+      # 只保留官方镜像初始化流程真正需要的 5 个：
+      - CHOWN         # 初始化时把数据目录的属主改成 postgres 用户
+      - DAC_OVERRIDE  # 绕过文件权限检查（初始化阶段写 root 拥有的文件）
+      - FOWNER        # 修改任意文件的属主
+      - SETGID        # 切换到 postgres 用户组
+      - SETUID        # 从 root 降权到 postgres 用户运行 PG 进程
+
+    # -------------------------------------------------------------------------
+    # 日志轮转
+    # -------------------------------------------------------------------------
+    logging:
+      driver: json-file
+      options:
+        # 生产最容易踩的坑之一：不限制的话 docker 日志会无限增长，
+        # 几个月后把磁盘写满导致整个服务挂掉。
+        # 这里单文件 20MB、最多保留 5 个，总量上限 100MB
+        max-size: "20m"
+        max-file: "5"
+
+    # -------------------------------------------------------------------------
+    # 资源限制（cgroup）
+    # -------------------------------------------------------------------------
+    # deploy.resources 在 Compose V2 的非 swarm 模式下也生效，
+    # 效果等同于 docker run --cpus / --memory，容器内 cgroup 真实受限
+    deploy:
+      resources:
+        limits:
+          # 限制最多用 4 核。留余量给宿主机的其他服务，避免 PG 抢满 CPU
+          cpus: "4.0"
+          # 内存硬上限 8GB。超过这个值容器会被 OOM kill（日志会戛然而止，
+          # 没有 "received fast shutdown request"）。
+          # 这个值必须 >= shared_buffers + 页缓存 + 并发 work_mem 的最坏情况
+          memory: 8192M
+        reservations:
+          # 软性预留：调度时保证至少给 1GB，但不阻止使用更多
+          memory: 1024M
+
+    # -------------------------------------------------------------------------
+    # PostgreSQL 参数（按类别分组说明）
+    # -------------------------------------------------------------------------
+    command:
+      - postgres
+      # 【连接数】最大连接数 100。PG 每个连接是一个独立进程，
+      # 连接数越高内存占用越大（每个连接约 5~10MB 基础开销）。
+      # 应用侧务必配连接池（pgbouncer 或语言自带 pool），不要直连
+      - -c
+      - max_connections=100
+      # 保留 3 个超级用户专用连接槽，防止连接打满时 DBA 连不进去救火
+      - -c
+      - superuser_reserved_connections=3
+
+      # 【内存】shared_buffers 是 PG 自己的数据页缓存，经典经验值是总内存的 1/4。
+      # 8GB 上限下给 2GB。这个是真正占内存的，改大改小都要重启
+      - -c
+      - shared_buffers=2GB
+      # effective_cache_size 只是给优化器的"提示"，告诉它"操作系统页缓存大概有这么多"，
+      # 不实际占用内存。优化器用它判断索引扫描是否划算。
+      # 经验值 = 内存的 3/4。必须随 memory 上限同步修改，否则优化器会低估缓存、
+      # 错误地选择全表扫描
+      - -c
+      - effective_cache_size=6GB
+      # work_mem 是"每个排序/哈希算子"可用内存，不是每个连接！
+      # 一条报表 SQL 里可能有 4~5 个 Sort / HashJoin / HashAggregate 节点，
+      # 100 连接 × 5 算子 × 16MB ≈ 最坏 8GB，这就是不能随便调大的原因。
+      # 报表库给 16MB（默认只有 4MB），超了会落盘到临时文件，慢一个数量级
+      - -c
+      - work_mem=16MB
+      # maintenance_work_mem 用于 VACUUM、CREATE INDEX、ALTER TABLE 等维护操作。
+      # 调大能让建索引和清理快很多，但同一时刻只有少数进程用到，可以给大一点
+      - -c
+      - maintenance_work_mem=512MB
+      # 单个查询最多能写多少临时文件。防止某条写错的 SQL（笛卡尔积爆炸）
+      # 把磁盘写满导致整个数据库不可用。超过限制会报错而不是拖垮磁盘
+      - -c
+      - temp_file_limit=4GB
+
+      # 【内存页】尝试使用大页（huge pages）。try 表示用不上就自动回退到普通页，
+      # 不会启动失败。容器环境通常没有预分配大页，所以实际多半是回退状态
+      - -c
+      - huge_pages=try
+
+      # 【WAL / 持久性】synchronous_commit=on 表示事务提交时必须等 WAL 刷盘才返回成功。
+      # 这是"不丢数据"的底线设置。改成 off 能大幅提速，但宕机会丢掉最后几百毫秒的已提交事务
+      - -c
+      - synchronous_commit=on
+      # wal_level=replica 记录足够的信息支持流复制和 PITR（时间点恢复）。
+      # 如果将来要搭从库或做 WAL 归档，必须是这个级别（minimal 只够崩溃恢复）
+      - -c
+      - wal_level=replica
+      # WAL 压缩算法用 lz4：压缩/解压几乎不耗 CPU，但能显著减少 WAL 写入量，
+      # 对 IO 和复制带宽都有好处
+      - -c
+      - wal_compression=lz4
+      # WAL 写缓冲区，一般给 16MB 就够（PG 内部会自动按 shared_buffers 调整上限）
+      - -c
+      - wal_buffers=16MB
+      # WAL 文件最少保留 2GB、最多增长到 8GB。
+      # 调大 max_wal_size 能减少 checkpoint 频率（checkpoint 会引发大量随机写，
+      # 是数据库卡顿的常见原因）；但代价是崩溃后恢复时间变长
+      - -c
+      - min_wal_size=2GB
+      - -c
+      - max_wal_size=8GB
+      # 两次 checkpoint 的最大间隔 15 分钟（默认 5 分钟）。报表库写入不密集，
+      # 拉长间隔可以减少 checkpoint 带来的 IO 抖动
+      - -c
+      - checkpoint_timeout=15min
+      # checkpoint 要把"一个周期内的脏页"均匀摊到周期的 90% 里刷，
+      # 避免最后时刻集中刷盘造成尖峰。0.9 是业界标准值
+      - -c
+      - checkpoint_completion_target=0.9
+      # 为流复制保留 1GB 的 WAL。从库断开重连时，只要落后不超过这个量
+      # 就能直接续传，否则需要全量重建
+      - -c
+      - wal_keep_size=1GB
+      # 最多允许 10 个 WAL sender 进程（即最多 10 个从库/备份连接）
+      - -c
+      - max_wal_senders=10
+      # 最多 10 个复制槽。复制槽能保证 WAL 不被过早清理，但也可能因为
+      # 从库长期离线而堆积 WAL 撑爆磁盘，需要监控
+      - -c
+      - max_replication_slots=10
+
+      # 【查询规划器】random_page_cost 默认 4.0 是机械硬盘假设（随机读比顺序读慢 4 倍）。
+      # SSD 上随机读几乎和顺序读一样快，给 1.1 才能让优化器正确选择索引扫描。
+      # 这是 SSD 环境必改项，不改会看到大量本该走索引的查询走全表扫描
+      - -c
+      - random_page_cost=1.1
+      # 顺序读一页的成本基准值，通常保持 1.0
+      - -c
+      - seq_page_cost=1.0
+      # 告诉优化器磁盘能同时处理多少个 IO 请求。SSD/NVMe 给 200，
+      # 让优化器知道预读是划算的
+      - -c
+      - effective_io_concurrency=200
+      # 维护操作（VACUUM 等）的并行 IO 并发度
+      - -c
+      - maintenance_io_concurrency=100
+      # 统计信息采样目标。默认 100。骑手数据往往分布极不均匀（头部骑手订单量
+      # 远超普通骑手），提高到 200 能让优化器对数据分布判断更准，
+      # 减少"计划选错"导致的慢查询。代价是 ANALYZE 稍慢一点
+      - -c
+      - default_statistics_target=200
+      # TOAST（大字段溢出存储）的压缩算法用 lz4，比默认 pglz 快很多
+      - -c
+      - default_toast_compression=lz4
+
+      # 【autovacuum】PG 靠它回收死元组、更新统计信息。
+      # 关掉或不调优是表膨胀、磁盘暴涨、甚至事务 ID 回卷（数据库被迫只读）的根因
+      - -c
+      - autovacuum=on
+      # 4 个清理工作进程，可以并行处理多张表
+      - -c
+      - autovacuum_max_workers=4
+      # 每 30 秒检查一次哪些表需要清理（默认 60s）
+      - -c
+      - autovacuum_naptime=30s
+      # 触发阈值 = 表行数的 5% + 50 行（默认是 20%）。
+      # 默认值意味着 1000 万行的表要积累 200 万死元组才开始清理，太晚了，
+      # 期间查询会越扫越慢、磁盘持续膨胀。5% 是报表库的合理值
+      - -c
+      - autovacuum_vacuum_scale_factor=0.05
+      # 统计信息刷新阈值 = 2%（默认 10%），让执行计划跟随数据变化更及时
+      - -c
+      - autovacuum_analyze_scale_factor=0.02
+      # cost_delay / cost_limit 控制清理的"刹车"力度。
+      # 默认 cost_delay=20ms 太保守，清理速度慢到跟不上写入速度。
+      # 这里改成 2ms + cost_limit=800，让 autovacuum 跑得更积极
+      - -c
+      - autovacuum_vacuum_cost_delay=2ms
+      - -c
+      - autovacuum_vacuum_cost_limit=800
+
+      # 【并行】max_worker_processes 是全局后台进程池总数（默认 8）。
+      # max_parallel_workers 是其中专门用于并行查询的配额。
+      # per_gather=2 表示单条查询最多用 2 个并行 worker —— 配合 4 核限制，
+      # 既不浪费 CPU，也不会一条查询吃满所有核心导致其他查询饿死
+      - -c
+      - max_worker_processes=8
+      - -c
+      - max_parallel_workers=4
+      - -c
+      - max_parallel_workers_per_gather=2
+      # 建索引等维护操作最多并行 2 个 worker
+      - -c
+      - max_parallel_maintenance_workers=2
+
+      # 【可观测性】track_io_timing 记录每条语句实际花了多少 IO 等待时间。
+      # 这是判断"慢是因为 CPU 还是磁盘"的关键数据，
+      # 有极小性能开销但生产环境强烈建议开启
+      - -c
+      - track_io_timing=on
+      # 收集表/索引的访问统计（pg_stat_user_tables 的数据来源）
+      - -c
+      - track_counts=on
+      # 收集 pl/pgSQL 函数的调用统计（pg_stat_user_functions）
+      - -c
+      - track_functions=pl
+      # pg_stat_statements 里保留的 SQL 文本长度上限。默认 1024 太短，
+      # 复杂报表 SQL 会被截断成 "..." 看不清。给 8192 足够
+      - -c
+      - track_activity_query_size=8192
+
+      # 【pg_stat_statements】按 SQL 指纹统计耗时、调用次数、返回行数等，
+      # 是定位慢查询的第一工具。这是扩展库，必须通过 shared_preload_libraries
+      # 在启动时预加载（运行中无法动态加载）。
+      # 注意：光加载库还不够，还要执行 CREATE EXTENSION pg_stat_statements
+      # 才会有 pg_stat_statements 视图（本库已建过，数据卷在就一直有效）
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      # 最多跟踪 20000 种不同的 SQL 指纹（默认 5000）。生产语句种类多，给大一些
+      - -c
+      - pg_stat_statements.max=20000
+      # track=all 表示连嵌套在函数/存储过程里的语句也统计（top 只统计顶层）
+      - -c
+      - pg_stat_statements.track=all
+      # 连 DDL 等工具类语句也统计
+      - -c
+      - pg_stat_statements.track_utility=on
+
+      # 【日志】日志输出到 stderr，由 docker 的 json-file 驱动收集
+      # （配合上面的 logging 配置做轮转）
+      - -c
+      - log_destination=stderr
+      # 关闭 PG 自带的日志收集进程。容器环境应该让 docker 统一收集，
+      # 开着反而会在容器内再写一份文件，容易写满容器磁盘
+      - -c
+      - logging_collector=off
+      # 只记录 warning 及以上级别到日志（默认就是 warning，显式写出便于审查）
+      - -c
+      - log_min_messages=warning
+      # 出错时把导致错误的 SQL 语句也记下来，方便排查
+      - -c
+      - log_min_error_statement=error
+      # 超过 200ms 的语句全部记入日志。这是发现慢查询最直接的途径，
+      # 生产环境的核心配置。报表库如果日志刷得太猛，可以调到 500ms
+      - -c
+      - log_min_duration_statement=200ms
+      # 记录每次 checkpoint 的开始/结束和写入量，用于分析 IO 抖动
+      - -c
+      - log_checkpoints=on
+      # 记录锁等待超过 deadlock_timeout（1s）的事件。
+      # 这是排查"某个查询莫名卡住"的关键线索
+      - -c
+      - log_lock_waits=on
+      # 任何落盘的临时文件都记日志（0 表示不限大小）。
+      # 一旦日志出现 "temporary file ... size xxx"，
+      # 就说明 work_mem 不够、查询在落盘，是调参的最强信号
+      - -c
+      - log_temp_files=0
+      # autovacuum 每次运行都记日志（0 = 不限时长）。用来确认自动清理是否正常工作
+      - -c
+      - log_autovacuum_min_duration=0
+      # 记录所有 DDL 语句（建表、改表、删索引等），用于审计"谁改了什么结构"
+      - -c
+      - log_statement=ddl
+      # 日志行前缀：时间戳 [进程ID] 用户名@数据库名/应用名。
+      # 排查问题时能立刻知道是哪个连接干的
+      - -c
+      - "log_line_prefix=%m [%p] %q%u@%d/%a "
+      # 日志里时间戳使用的时区（跟 TZ 保持一致，方便和业务日志对齐）
+      - -c
+      - log_timezone=Asia/Shanghai
+      # 会话默认时区。影响 now()、timestamp with time zone 的显示
+      - -c
+      - timezone=Asia/Shanghai
+      # 日期格式：iso 风格、月/日/年顺序。ISO 格式最不容易产生歧义
+      - -c
+      - datestyle=iso,mdy
+
+      # 【安全】新密码使用 scram-sha-256 加密（比 md5 更安全，PG14+ 默认）。
+      # 注意：这只影响新建/修改的密码，老密码的存储方式不会自动改变
+      - -c
+      - password_encryption=scram-sha-256
+
+      # 【超时】deadlock_timeout=1s 是检测死锁的等待时间：
+      # 等锁超过 1s 就主动检查是否形成死锁环并杀掉一方。也是 log_lock_waits 的触发阈值
+      - -c
+      - deadlock_timeout=1s
+      # statement_timeout=0 表示不限制单条语句执行时长。
+      # 报表库故意放开：复杂的月度汇总可能要跑几分钟。
+      # 但如果接入的是 Web 看板，建议设成 30s~60s，防止慢查询拖垮整个实例
+      - -c
+      - statement_timeout=0
+      # lock_timeout=0 表示等锁不超时。生产上一般建议设 3s~10s，
+      # 避免某个 ALTER TABLE 卡住后续所有查询。这里保留 0 是按报表库特性放开
+      - -c
+      - lock_timeout=0
+      # 事务处于 idle 状态（BEGIN 了但不干活）超过 300s 就强制断开。
+      # 这是防"长事务挂死"的关键：挂起的事务会阻止 vacuum 回收死元组，
+      # 几小时就能造成严重表膨胀。应用连接池的坑基本都靠这个兜底
+      - -c
+      - idle_in_transaction_session_timeout=300s
+      # 每个事务最多能持有多少把锁（默认 64）。大表分区多、或者
+      # 一条 SQL 引用很多表时容易超限报错，给 128
+      - -c
+      - max_locks_per_transaction=128
+
+      # 【其他】行级安全策略开关（如果将来做多租户按骑手/站点隔离数据会用到）
+      - -c
+      - row_security=on
+      # TCP keepalive：60 秒空闲后开始探测，每 10 秒一次，连续 6 次无响应判定断连。
+      # 用于及时回收"网络已断但连接还挂着"的僵尸连接，避免连接数被白白占用
+      - -c
+      - tcp_keepalives_idle=60
+      - -c
+      - tcp_keepalives_interval=10
+      - -c
+      - tcp_keepalives_count=6
+
+    # -------------------------------------------------------------------------
+    # 健康检查
+    # -------------------------------------------------------------------------
+    healthcheck:
+      # 两步验证：先 pg_isready 探端口和进程是否响应，
+      # 再真正执行一次 select 1 确认能查询（pg_isready 只探协议层，
+      # 数据库还在 recovery 时它也可能返回 OK，加一句真实查询更可靠）
+      # 用户名和库名同样从 .env 读取，不写死
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-root} -d ${POSTGRES_DB:-meituan} -h 127.0.0.1 && psql -U ${POSTGRES_USER:-root} -d ${POSTGRES_DB:-meituan} -tAc 'select 1' >/dev/null"]
+      # 每 10 秒检查一次
+      interval: 10s
+      # 单次检查超过 5 秒算失败（大库刚启动时可能较慢）
+      timeout: 5s
+      # 连续 5 次失败才标记为 unhealthy（约 50 秒容忍窗口）
+      retries: 5
+      # 容器启动后 60 秒内不判失败。首次初始化要建库、跑 initdb，需要时间，
+      # 这个值太小会导致刚启动就被标成 unhealthy
+      start_period: 60s
+
+volumes:
+  # 声明上面用到的 data 卷。driver: local 表示用 Docker 默认的本地卷驱动
+  # （在 OrbStack 里落在虚拟机内部的 btrfs 磁盘上）
+  data:
+    driver: local
