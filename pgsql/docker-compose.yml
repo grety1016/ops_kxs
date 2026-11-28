@@ -6,7 +6,7 @@
 # 日志：docker compose logs -f pgsql
 # 停止：docker compose down            （保留数据卷）
 # 清空：docker compose down -v         （连数据卷一起删，慎用）
-# 连接：postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:${POSTGRES_PORT}/meituan
+# 连接：postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:${POSTGRES_PORT}/${POSTGRES_DB:-ops_dwh}
 #
 # 设计原则：所有参数都用 command 行的 -c key=value 传入，不额外维护
 # postgresql.conf 文件。好处是"配置即代码"，改这里重启即生效，不会出现
@@ -18,8 +18,8 @@
 # .env 已被 .gitignore 忽略，不会进入版本库
 # =============================================================================
 
-# Compose 项目名。决定了容器名前缀、网络名、卷名前缀（这里是 meituan-pgsql_）
-name: meituan-pgsql
+# Compose 项目名。决定了容器名前缀、网络名、卷名前缀（这里是 ops_kxs_）
+name: ops_kxs
 
 services:
   # 服务名。容器内通过服务名 pgsql 可以直接访问（同一 compose 网络内的 DNS 名）
@@ -31,7 +31,7 @@ services:
     image: postgres:18.7-alpine
 
     # 固定容器名，方便 docker exec / inspect 直接引用，不用查随机后缀
-    container_name: meituan-pgsql
+    container_name: ops_kxs
 
     # 除非手动 stop，否则任何退出（崩溃、OOM、宿主机重启）都自动拉起。
     # 生产必备，否则 OrbStack 重启后数据库就"消失"了
@@ -42,7 +42,7 @@ services:
     # -------------------------------------------------------------------------
     environment:
       # 首次初始化时创建的默认数据库名（数据目录非空时这几个变量会被忽略）
-      POSTGRES_DB: ${POSTGRES_DB:-meituan}
+      POSTGRES_DB: ${POSTGRES_DB:-ops_dwh}
       # 默认超级用户名。用 root 是为了省事，生产上更推荐建一个专用业务账号
       POSTGRES_USER: ${POSTGRES_USER:-root}
       # 密码。从 .env 读取，绝不写死在文件里。
@@ -78,7 +78,7 @@ services:
       # 命名卷位于 OrbStack 虚拟机内部的 btrfs 磁盘上，fsync 和随机读写都是本地性能；
       # 而 bind mount 到 macOS 目录会经过 virtiofs 这层 FUSE 通道，
       # PG 的 fsync 会被严重放大，不仅慢几倍，还容易报 could not fsync 错误。
-      # 数据实际位置：~/OrbStack/docker/volumes/meituan-pgsql_data（仅浏览视图）
+      # 数据实际位置：~/OrbStack/docker/volumes/ops_kxs_data（仅浏览视图）
       - data:/var/lib/postgresql
 
     # -------------------------------------------------------------------------
@@ -427,7 +427,7 @@ services:
       # 再真正执行一次 select 1 确认能查询（pg_isready 只探协议层，
       # 数据库还在 recovery 时它也可能返回 OK，加一句真实查询更可靠）
       # 用户名和库名同样从 .env 读取，不写死
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-root} -d ${POSTGRES_DB:-meituan} -h 127.0.0.1 && psql -U ${POSTGRES_USER:-root} -d ${POSTGRES_DB:-meituan} -tAc 'select 1' >/dev/null"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-root} -d ${POSTGRES_DB:-ops_dwh} -h 127.0.0.1 && psql -U ${POSTGRES_USER:-root} -d ${POSTGRES_DB:-ops_dwh} -tAc 'select 1' >/dev/null"]
       # 每 10 秒检查一次
       interval: 10s
       # 单次检查超过 5 秒算失败（大库刚启动时可能较慢）
@@ -443,3 +443,5 @@ volumes:
   # （在 OrbStack 里落在虚拟机内部的 btrfs 磁盘上）
   data:
     driver: local
+  # 声明上面用到的 pgdata 卷。driver: local 表示用 Docker 默认的本地卷驱动
+#测试提交
