@@ -29,7 +29,7 @@ CREATE TABLE meta.column_map (
 );
 
 --meta建表
-COMMENT ON TABLE  meta.column_map                IS 'Excel中文表头 → 英文列名 映射字典';
+COMMENT ON TABLE  meta.column_map               IS 'Excel中文表头 → 英文列名 映射字典';
 COMMENT ON COLUMN meta.column_map.table_name    IS '目标表名，如 rider_raw';
 COMMENT ON COLUMN meta.column_map.src_header    IS 'Excel 原始中文表头';
 COMMENT ON COLUMN meta.column_map.col_name_en   IS '英文列名，留空表示暂不映射';
