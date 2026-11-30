@@ -26,9 +26,11 @@ services:
   pgsql:
     # PostgreSQL 18.7 官方 alpine 版。
     # - 锁定小版本 18.7 而不是 18-alpine：可复现，避免哪天被推到 18.8 引入非预期变更
-    # - alpine 版体积小（~100MB），且 OrbStack 在 arm64 上原生支持
+    # - alpine 版体积小（~100MB）
+    # - platform: linux/amd64 强制 x86_64 架构，保证开发（Mac OrbStack 转译）与生产（Windows/Linux 原生）完全一致
     # - 注意：PG 大版本之间不能直接复用数据目录，换版本必须 pg_dump/pg_restore
     image: postgres:18.7-alpine
+    platform: linux/amd64
 
     # 固定容器名，方便 docker exec / inspect 直接引用，不用查随机后缀
     container_name: ops_kxs
