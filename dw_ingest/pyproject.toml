@@ -1,5 +1,40 @@
 [project]
 name = "dw-ingest"
 version = "0.1.0"
-requires-python = ">=3.13"
-dependencies = []
+description = "多平台数仓采集入库（美团 / 京东 / 闪购）"
+requires-python = ">=3.14"
+dependencies = [
+    "playwright>=1.49",
+    "psycopg[binary]>=3.2",
+    "python-dotenv>=1.0",
+]
+
+[project.scripts]
+dw-ingest = "dw_ingest.cli.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dw_ingest"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+    "E501",
+    "BLE001",
+    "S110",
+    "S112",
+    "SIM105",
+    "RUF001",
+    "RUF002",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# 浏览器交互层：元素可能随时消失，每个操作都必须独立兜底，异常吞掉是设计意图
+"src/dw_ingest/core/page_ops.py" = ["E722"]

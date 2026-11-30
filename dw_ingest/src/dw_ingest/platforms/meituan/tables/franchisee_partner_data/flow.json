@@ -1,0 +1,271 @@
+{
+  "recorded_at": "2026-11-13 10:16:40",
+  "page_url": "https://readata.meituan.com/pages/105/1504367877665329162/6358?RPType=MoShu&RPId=205227",
+  "steps": [
+    {
+      "action": "click",
+      "target": {
+        "tag": "SPAN",
+        "id": "",
+        "cls": "mtd-checkbox-inner",
+        "text": "",
+        "title": "",
+        "aria": "",
+        "type": "",
+        "name": "",
+        "readonly": false,
+        "selectors": [
+          "span.mtd-checkbox-inner",
+          "span[class*=\"mtd-checkbox-inner\"]",
+          "div > div.dimension-select-container:nth-of-type(1) > div.content > div.check-all:nth-of-type(2) > label.mtd-checkbox-indeterminate > span.mtd-checkbox-inner:nth-of-type(1)",
+          "div > div.dimension-select-container:nth-of-type(1) > div.content > div.check-all:nth-of-type(2) > label > span.mtd-checkbox-inner:nth-of-type(1)"
+        ],
+        "x": 85,
+        "y": 647,
+        "label_text": "全选",
+        "rx": 0.07142857142857142,
+        "ry": 0.484375,
+        "pt": [
+          79,
+          647
+        ],
+        "idx": 0,
+        "after": true
+      },
+      "t": 1794536158586,
+      "path": "/v2/dashboard/display",
+      "frame": "/v2/dashboard/display?isToMoshuPc=true&RPType=MoShu&RPId=205227&MTBI_KM_CHANNEL=COMPONENT&MTBI_CUSTOM_PARAMS=%7B%22id%22%3A205227%2C%22tidList%22%3A%5B%5D%2C%22isShowTitle%22%3Afalse%2C%22isShowLatest",
+      "label": "SPAN",
+      "expect_checked": true
+    },
+    {
+      "action": "wait",
+      "ms": 3911
+    },
+    {
+      "action": "click",
+      "target": {
+        "tag": "I",
+        "id": "",
+        "cls": "mtdicon mtdicon-down-thick",
+        "text": "",
+        "title": "",
+        "aria": "",
+        "type": "",
+        "name": "",
+        "readonly": false,
+        "selectors": [
+          "i.mtdicon.mtdicon-down-thick",
+          "i[class*=\"mtdicon-down-thick\"]",
+          "div > div.dimension-select-container:nth-of-type(2) > div.mtd-picker-selected.mtd-picker-small.popper-identification-symbol:nth-of-type(2) > button.mtd-picker-selection.mtd-btn.mtd-btn-text.mtd-btn-small > span.mtd-picker-icon > i.mtdicon.mtdicon-down-thick"
+        ],
+        "x": 141,
+        "y": 623,
+        "rx": 0.13950892857142858,
+        "ry": 0.42857142857142855,
+        "pt": [
+          136,
+          622
+        ],
+        "idx": 5
+      },
+      "t": 1794536162498,
+      "path": "/v2/dashboard/display",
+      "frame": "/v2/dashboard/display?isToMoshuPc=true&RPType=MoShu&RPId=205227&MTBI_KM_CHANNEL=COMPONENT&MTBI_CUSTOM_PARAMS=%7B%22id%22%3A205227%2C%22tidList%22%3A%5B%5D%2C%22isShowTitle%22%3Afalse%2C%22isShowLatest",
+      "label": "I"
+    },
+    {
+      "action": "wait",
+      "ms": 1917
+    },
+    {
+      "action": "click",
+      "target": {
+        "tag": "SPAN",
+        "id": "",
+        "cls": "mtd-checkbox-inner",
+        "text": "",
+        "title": "",
+        "aria": "",
+        "type": "",
+        "name": "",
+        "readonly": false,
+        "selectors": [
+          "span.mtd-checkbox-inner",
+          "span[class*=\"mtd-checkbox-inner\"]",
+          "div > div.mtd-virtual-list > div.picker-body > div.check-all:nth-of-type(2) > label.mtd-checkbox-indeterminate > span.mtd-checkbox-inner:nth-of-type(1)",
+          "div > div.mtd-virtual-list > div.picker-body > div.check-all:nth-of-type(2) > label > span.mtd-checkbox-inner:nth-of-type(1)"
+        ],
+        "x": 102,
+        "y": 692,
+        "label_text": "全选",
+        "rx": 0.3125,
+        "ry": 0.5986328125,
+        "pt": [
+          99,
+          694
+        ],
+        "idx": 17,
+        "after": true
+      },
+      "t": 1794536164415,
+      "path": "/v2/dashboard/display",
+      "frame": "/v2/dashboard/display?isToMoshuPc=true&RPType=MoShu&RPId=205227&MTBI_KM_CHANNEL=COMPONENT&MTBI_CUSTOM_PARAMS=%7B%22id%22%3A205227%2C%22tidList%22%3A%5B%5D%2C%22isShowTitle%22%3Afalse%2C%22isShowLatest",
+      "label": "SPAN",
+      "expect_checked": true
+    },
+    {
+      "action": "wait",
+      "ms": 5000
+    },
+    {
+      "action": "click",
+      "target": {
+        "tag": "I",
+        "id": "",
+        "cls": "mtdicon icon-item mtbi-xbr- mtbi-xbr-jiantou_dibu_xiazai",
+        "text": "",
+        "title": "",
+        "aria": "",
+        "type": "",
+        "name": "",
+        "readonly": false,
+        "selectors": [
+          "i.mtdicon.icon-item.mtbi-xbr-.mtbi-xbr-jiantou_dibu_xiazai",
+          "i[class*=\"mtbi-xbr-jiantou_dibu_xiazai\"]",
+          "#component_container_chart-s4jj8-ef75d > div.base-toolbar-wrap:nth-of-type(2) > div.toolbar-content:nth-of-type(2) > div.toolbar-download-btn:nth-of-type(1) > i.mtdicon.icon-item.mtbi-xbr-.mtbi-xbr-jiantou_dibu_xiazai"
+        ],
+        "x": 2188,
+        "y": 594,
+        "rx": 0.4375,
+        "ry": 0.4599129894344313,
+        "pt": [
+          2187,
+          593
+        ],
+        "idx": 0
+      },
+      "t": 1794536172904,
+      "path": "/v2/dashboard/display",
+      "frame": "/v2/dashboard/display?isToMoshuPc=true&RPType=MoShu&RPId=205227&MTBI_KM_CHANNEL=COMPONENT&MTBI_CUSTOM_PARAMS=%7B%22id%22%3A205227%2C%22tidList%22%3A%5B%5D%2C%22isShowTitle%22%3Afalse%2C%22isShowLatest",
+      "label": "I"
+    },
+    {
+      "action": "wait",
+      "ms": 1965
+    },
+    {
+      "action": "click",
+      "target": {
+        "tag": "SPAN",
+        "id": "",
+        "cls": "mtd-radio-text",
+        "text": "原始数据",
+        "title": "",
+        "aria": "",
+        "type": "",
+        "name": "",
+        "readonly": false,
+        "selectors": [
+          "span.mtd-radio-text",
+          "span[class*=\"mtd-radio-text\"]",
+          "text=\"原始数据\"",
+          "form.mtd-form.mtd-form-right > div.mtd-form-item.mtd-form-item-required.mtd-form-item-right:nth-of-type(2) > div.mtd-form-item-content > div.mtd-radio-group.mtd-radio-group-line > label:nth-of-type(2) > span.mtd-radio-text:nth-of-type(2)"
+        ],
+        "x": 1210,
+        "y": 540,
+        "label_text": "原始数据",
+        "rx": 0.330078125,
+        "ry": 0.3536931818181818,
+        "pt": [
+          1195,
+          537
+        ],
+        "idx": 1,
+        "after": true
+      },
+      "t": 1794536174869,
+      "path": "/v2/dashboard/display",
+      "frame": "/v2/dashboard/display?isToMoshuPc=true&RPType=MoShu&RPId=205227&MTBI_KM_CHANNEL=COMPONENT&MTBI_CUSTOM_PARAMS=%7B%22id%22%3A205227%2C%22tidList%22%3A%5B%5D%2C%22isShowTitle%22%3Afalse%2C%22isShowLatest",
+      "label": "原始数据",
+      "expect_checked": true
+    },
+    {
+      "action": "wait",
+      "ms": 1164
+    },
+    {
+      "action": "click",
+      "target": {
+        "tag": "SPAN",
+        "id": "",
+        "cls": "mtd-radio-text",
+        "text": "CSV",
+        "title": "",
+        "aria": "",
+        "type": "",
+        "name": "",
+        "readonly": false,
+        "selectors": [
+          "span.mtd-radio-text",
+          "span[class*=\"mtd-radio-text\"]",
+          "text=\"CSV\"",
+          "form.mtd-form.mtd-form-right > div.mtd-form-item.mtd-form-item-required.mtd-form-item-right:nth-of-type(3) > div.mtd-form-item-content > div.mtd-radio-group.mtd-radio-group-line > label:nth-of-type(2) > span.mtd-radio-text:nth-of-type(2)"
+        ],
+        "x": 1153,
+        "y": 592,
+        "label_text": "CSV",
+        "rx": 0.24900556881463803,
+        "ry": 0.4446022727272727,
+        "pt": [
+          1138,
+          591
+        ],
+        "idx": 3,
+        "after": true
+      },
+      "t": 1794536176033,
+      "path": "/v2/dashboard/display",
+      "frame": "/v2/dashboard/display?isToMoshuPc=true&RPType=MoShu&RPId=205227&MTBI_KM_CHANNEL=COMPONENT&MTBI_CUSTOM_PARAMS=%7B%22id%22%3A205227%2C%22tidList%22%3A%5B%5D%2C%22isShowTitle%22%3Afalse%2C%22isShowLatest",
+      "label": "CSV",
+      "expect_checked": true
+    },
+    {
+      "action": "wait",
+      "ms": 1520
+    },
+    {
+      "action": "click",
+      "target": {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "mtd-btn mtd-btn-primary",
+        "text": "确定",
+        "title": "",
+        "aria": "",
+        "type": "button",
+        "name": "",
+        "readonly": false,
+        "selectors": [
+          "button.mtd-btn.mtd-btn-primary",
+          "button[class*=\"mtd-btn-primary\"]",
+          "text=\"确定\"",
+          "div.mtd-modal-wrapper.mtd-modal-center:nth-of-type(2) > div > div.mtd-modal-footer:nth-of-type(3) > div.download-modal-footer > div.download-modal-footer-actions > button.mtd-btn.mtd-btn-primary:nth-of-type(2)"
+        ],
+        "x": 1427,
+        "y": 728,
+        "rx": 0.5361689814814815,
+        "ry": 0.53125,
+        "pt": [
+          1429,
+          729
+        ],
+        "idx": 0
+      },
+      "t": 1794536177553,
+      "path": "/v2/dashboard/display",
+      "frame": "/v2/dashboard/display?isToMoshuPc=true&RPType=MoShu&RPId=205227&MTBI_KM_CHANNEL=COMPONENT&MTBI_CUSTOM_PARAMS=%7B%22id%22%3A205227%2C%22tidList%22%3A%5B%5D%2C%22isShowTitle%22%3Afalse%2C%22isShowLatest",
+      "label": "确定"
+    }
+  ]
+}
